@@ -23,7 +23,7 @@ To arrange one, message me on LinkedIn.
 - **An AWS environment exists only while someone needs it.** From nothing to serving in 1,493 s, back to nothing in 888 s with nothing left behind, at about $0.33 an hour. If nobody ends it, a guard does, under 8 minutes after the expiry in the first test.
 - **Egress is blocked by name.** In the last session, 806 DNS queries for 70 names, and the only five names blocked were the five expected ones.
 - **CI reaches AWS with no stored credential,** plans every change against tested policies, and can't escalate: three live attempts by CI's own job were denied.
-- **Governance went onto an existing organization, not a fresh one.** AWS Control Tower 4.0 was set up from the CLI with a reviewed runbook. Its OU registrations run through CI under the plan policy, and CI can't change the landing zone itself.
+- **Governance went onto an existing organization, not a fresh one.** AWS Control Tower 4.0 was set up from the CLI with a reviewed runbook. Its OU registrations run through CI under the plan policy. CI can't change the landing zone or reset a registration, so a person repairs a failed one.
 
 Every number has recorded evidence behind it, shown in a walkthrough.
 
@@ -44,7 +44,7 @@ flowchart LR
   users(["Public users and<br/>partner agencies"]) -.->|"sign-in; agencies federate<br/>through OIDC and SAML"| edge["CloudFront and WAF,<br/>the public edge, D9"]:::designed
   edge -.-> prod
   subgraph aws["Landing zone: one AWS Organization"]
-    org["6 accounts, SCPs,<br/>Identity Center tiers"] --- ct["AWS Control Tower<br/>Keyline registered"]
+    org["6 accounts, SCPs,<br/>Identity Center tiers"] --- ct["AWS Control Tower<br/>4 OUs registered"]
     cirole["CI roles through OIDC,<br/>capped by a boundary"]
     dns["DNS Firewall:<br/>egress by name"]
     guard["expiry guard"]
@@ -105,17 +105,17 @@ flowchart TB
   gl["GitLab CI"] -->|"OIDC ID tokens,<br/>no stored keys"| mgmt
   mgmt["Management account<br/>Organizations,<br/>Identity Center,<br/>Control Tower 4.0,<br/>CI roles and boundary"] --> root["Root<br/>SCPs: allowed Regions,<br/>baseline guardrails"]
   root --> sec["Security OU<br/>keyline-security:<br/>the org trail, AWS Config,<br/>Control Tower's audit roles"]
-  root --> bak["Backup OU<br/>keyline-backup<br/>Control Tower: next"]
+  root --> bak["Backup OU<br/>keyline-backup<br/>registered"]
   root --> kl
   subgraph kl["Keyline OU, registered with Control Tower"]
-    sh["Shared OU<br/>keyline-shared<br/>Control Tower: next"]
-    pr["Prod OU<br/>keyline-prod<br/>Control Tower: next"]
+    sh["Shared OU<br/>keyline-shared<br/>registered"]
+    pr["Prod OU<br/>keyline-prod<br/>registered"]
     np["NonProd OU<br/>keyline-nonprod:<br/>staging sessions<br/>Control Tower: last"]
   end
   classDef designed stroke-dasharray: 6 4
 ```
 
-Every account exists. Keyline is registered with Control Tower. Backup, Shared, and Prod come next, and NonProd last, after a measured session. Staff sign in through Identity Center. Its own directory serves today, and Entra ID takes over as the identity source with D8.
+Every account exists. Keyline, Shared, Prod, and Backup are registered with Control Tower, and NonProd comes last, after a measured session. Staff sign in through Identity Center. Its own directory serves today, and Entra ID takes over as the identity source with D8.
 
 ### Monitoring
 
@@ -176,7 +176,7 @@ Prometheus runs in each environment, records the SLIs, and alerts Slack on burn 
 | 3 EKS environment | Ephemeral EKS, data services, edge; same GitOps repository | In progress. M1 to M3 are done, and the releases a session runs are tested on EKS as well, each with a signed result. Next: the AWS data layer (M4) and the load balancer path with dashboards (M5) |
 | 4 Operate and validate | 13 failure scenarios, each with evidence | Started. Evidence exists for V1 (on kind), V4, V7, V9, and V13 |
 | 5 Write-up | As-built diagram, results, demo | Under way: this page and the end-state diagram above |
-| Beyond the phases | AWS Control Tower on the existing organization (D24); an AI ops agent (D25) | Control Tower's landing zone was set up on 2026-12-04, with Security Roles on and the first OU registered. The AI ops agent is designed, not built |
+| Beyond the phases | AWS Control Tower on the existing organization (D24); an AI ops agent (D25) | Control Tower's landing zone was set up on 2026-12-04, with Security Roles on, and four OUs were registered on 2026-12-04 and 12-05. The AI ops agent is designed, not built |
 
 ## License
 
