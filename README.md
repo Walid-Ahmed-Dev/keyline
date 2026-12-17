@@ -2,13 +2,21 @@
 
 I built and operate Keyline, a six-account AWS lab for a fictional federal sign-in service. Three Go services run on Kubernetes. I use a local cluster for development and create private Amazon EKS clusters for timed staging tests.
 
-**Can a release still be blocked after the cluster is gone?** I injected token failures, tore down staging and tried to promote a release. GitOps queried 28 days of metrics and blocked the change because the service had spent its error budget. A reviewed, time-limited exception allowed the same release without resetting the budget.
+[Release path](#the-end-state-architecture) · [Private access](#the-organization-and-access) · [Monitoring](#monitoring) · [Failure drills](#failure-drills) · [AI operations](#ai-operations) · [Latest run](#status) · [GitLab projects](#walk-through-it-with-me)
 
-[Architecture](#the-end-state-architecture) · [Failure drills](#failure-drills) · [AI operations](#ai-operations) · [Latest run](#status) · [Walkthrough](#walk-through-it-with-me)
+## The end-state architecture
 
-> Keyline and its agency, NDSA, are fictional. The traffic and identity records are synthetic. All measurements come from this lab.
+[![One signed image moves from GitLab CI through tests on kind to a temporary EKS cluster. The error budget gates promotion, and AWS Backup copies the data to a separate account.](diagrams/keyline-overview-v2.png)](diagrams/keyline-overview-v2.png?raw=true)
+
+[Release path · Full-size PNG](diagrams/keyline-overview-v2.png?raw=true)
+
+Development runs on **kind**, a local Kubernetes cluster. Staging uses **Amazon EKS** in the NonProd account. The diagram follows a signed release through hybrid CI. GitOps selects the image. A separate Terraform pipeline determines when a cluster exists.
+
+Production has a separate AWS account and guardrails. The lab uses staging for release exercises. I have not run a production workload.
 
 ## In a minute
+
+**Can a release still be blocked after the cluster is gone?** I injected token failures, tore down staging and tried to promote a release. GitOps queried 28 days of metrics and blocked the change because the service had spent its error budget. A reviewed, time-limited exception allowed the same release without resetting the budget.
 
 | What I tested | What happened |
 | --- | --- |
@@ -17,25 +25,9 @@ I built and operate Keyline, a six-account AWS lab for a fictional federal sign-
 | Can another account recover the data? | Using only the Backup account, I restored Aurora and DynamoDB and matched **120 of 120** requests to their results and ledger entries in **13 min 53 s**. |
 | How long does delivery take? | In one automated run, a merged change reached the local cluster in **7 min 44 s**, including two independent builds. |
 
+> Keyline and its agency, NDSA, are fictional. The traffic and identity records are synthetic. All measurements come from this lab.
+
 These are individual measurements. The [December 16 staging attempt](#status) stopped before qualification.
-
-## The end-state architecture
-
-Development runs on **kind**, a local Kubernetes cluster. Staging uses **Amazon EKS** in the NonProd account. A release changes what should run. A separate Terraform pipeline determines when a cluster exists.
-
-```mermaid
-flowchart TB
-  build["GitLab CI<br/>Reproducible signed image"] --> dev["GitOps pins the release<br/>Argo CD syncs to kind"]
-  dev --> tests["k6 and ZAP<br/>Signed dev result"]
-  history["Managed Prometheus<br/>28-day error budgets"] --> gate{"Promote?"}
-  tests --> gate
-  gate -->|Blocked| stop["Staging pin unchanged"]
-  gate -->|Approved| pin["Same digest in Git<br/>for staging"]
-  pin -->|Argo CD syncs| eks["Private EKS session<br/>Repeat k6 and ZAP"]
-  session["Terraform pipeline"] -->|Creates or removes| eks
-```
-
-Production has a separate AWS account and guardrails. The lab uses staging for release exercises. I have not run a production workload.
 
 ## The flow in 60 seconds
 
@@ -51,21 +43,11 @@ Production has a separate AWS account and guardrails. The lab uses staging for r
 
 AWS Control Tower governs an existing organization. The management account sits alongside Security, Shared, Prod, NonProd and Backup. NonProd joined the registered organizational units on December 14. AWS Config delivered snapshots in both governed Regions.
 
-```mermaid
-flowchart TB
-  person["Operator<br/>Entra ID and MFA"] --> id["Identity Center<br/>Member role"]
-  id -.->|AWS identity| api
-  ci["Protected CI jobs"] --> sts["AWS STS<br/>OIDC role"]
-  person --> warp["WARP<br/>Gateway checks"]
-  ci --> access["Access<br/>Service tokens"]
-  warp --> relay["Tunnel connector<br/>on AWS Fargate"]
-  access --> relay
-  relay -->|TLS| api["Private EKS API"]
-  sts -.->|AWS identity| api
-  api --> permissions["EKS access policy or<br/>Kubernetes RBAC by role"]
-```
+[![Operators use WARP and CI uses service tokens to reach the private EKS API through Fargate. Browsers reach the app and Grafana through Cloudflare Access and a load balancer.](diagrams/keyline-zero-trust.png)](diagrams/keyline-zero-trust.png?raw=true)
 
-The dotted lines show the AWS identity each caller presents to EKS. The Viewer and Operator roles use Kubernetes RBAC. The infrastructure apply role uses an EKS access policy. Cloudflare Gateway checks group membership, operating system and device certificate. Platform and GitOps each use a separate Access service token. In the access drill a Viewer could list both nodes and could not read Secrets. Disconnecting WARP made the API unreachable from the workstation. An anonymous request to the CI route returned HTTP 401.
+[Staging access · Full-size PNG](diagrams/keyline-zero-trust.png?raw=true)
+
+Operators and CI jobs each need temporary AWS credentials and a route to the private API. The Viewer and Operator roles use Kubernetes RBAC. The infrastructure apply role uses an EKS access policy. Cloudflare Gateway checks group membership, operating system and device certificate. Platform and GitOps each use a separate Access service token. In the access drill a Viewer could list both nodes and could not read Secrets. Disconnecting WARP made the API unreachable from the workstation. An anonymous request to the CI route returned HTTP 401.
 
 **Browser access.** Cloudflare Access protects the app and Grafana. The proxy authenticates to the Application Load Balancer with mutual TLS. A temporary CloudFront and AWS WAF demo served only the app. Grafana stayed behind Access.
 
@@ -75,18 +57,9 @@ The dotted lines show the AWS identity each caller presents to EKS. The Viewer a
 
 Prometheus records service indicators in each cluster. Alertmanager sends burn-rate alerts to Slack. Staging sends only SLO series to Amazon Managed Service for Prometheus (AMP). On December 11, Grafana served all 39 dashboard requests through Access. With staging gone, GitOps could still query the same history.
 
-```mermaid
-flowchart TB
-  app["EKS services"] --> prom["Session Prometheus"]
-  app --> db[("Aurora PostgreSQL")]
-  app --> ledger[("DynamoDB ledger")]
-  prom -->|SLO series only| amp[("Managed Prometheus")]
-  db --> vault["AWS Backup<br/>Daily copies"]
-  ledger --> vault
-  amp --> graf["Grafana during staging"]
-  amp --> check["GitOps budget check"]
-  vault --> backup["Backup account<br/>14-day retention"]
-```
+[![Managed Prometheus keeps SLO history for Grafana and GitOps. AWS Backup copies Aurora and DynamoDB to the Backup account for 14 days.](diagrams/monitoring-and-backups.png)](diagrams/monitoring-and-backups.png?raw=true)
+
+[Monitoring and recovery · Full-size PNG](diagrams/monitoring-and-backups.png?raw=true)
 
 **An identity check** starts with a database transaction that saves the request and an outbox event together. A relay publishes to SNS, and SQS delivers the work. The worker checks a DynamoDB ledger before calling the simulated vendor. It commits the result before deleting the message.
 
@@ -128,7 +101,7 @@ Staging is down. The fixes passed local tests and have been merged. I still need
 
 ## Walk through it with me
 
-The [GitLab group](https://gitlab.com/groups/keyline) lists the [platform](https://gitlab.com/keyline/platform) and [GitOps](https://gitlab.com/keyline/gitops) projects. Source code, pipelines and original run records are restricted to members.
+The [Keyline group on GitLab](https://gitlab.com/groups/keyline) lists two projects. [Platform](https://gitlab.com/keyline/platform) builds the services and provisions infrastructure. [GitOps](https://gitlab.com/keyline/gitops) verifies releases and controls promotion. The project descriptions are public. Only project members can see the source code, READMEs, pipelines and run records.
 
 Message me on LinkedIn to arrange a walkthrough. It takes 30 to 45 minutes. We can trace a release from review to EKS, compare the two promotion decisions or inspect the restore timeline and the records used to verify it.
 
