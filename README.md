@@ -1,183 +1,172 @@
 # Keyline Platform
 
-A working, scaled-down build of the platform behind **Keyline**, a fictional federal identity and sign-in service: multi-account AWS, an EKS environment that exists only while it's needed, GitOps, signed releases, policy as code, and SLOs. One person owns and runs it, on a personal budget. The results are published with their numbers and their failures, and five of the thirteen failure scenarios have evidence so far.
+I built and operate Keyline, a six-account AWS lab for a fictional federal sign-in service. Three Go services run on Kubernetes. I use a local cluster for development and create private Amazon EKS clusters for timed staging tests.
 
-> Keyline, the agency that runs it, and everything about its organization are fictional. Nothing here describes a real agency's or contractor's systems.
+**Can a release still be blocked after the cluster is gone?** I injected token failures, tore down staging and tried to promote a release. GitOps queried 28 days of metrics and blocked the change because the service had spent its error budget. A reviewed, time-limited exception allowed the same release without resetting the budget.
 
-## Walk through it with me
+[Architecture](#the-end-state-architecture) · [Failure drills](#failure-drills) · [AI operations](#ai-operations) · [Latest run](#status) · [Walkthrough](#walk-through-it-with-me)
 
-The implementation lives in private repositories on [GitLab](https://gitlab.com/keyline): the Terraform, the CI, the policies, the services, and the evidence behind every number. I'm happy to walk you through it. In 30 to 45 minutes I show:
-
-- one change, from merge request to a running environment, with every check it passes;
-- a failure the platform caught, and how it was fixed;
-- the trade-offs behind the decisions below, and what I'd change at your scale.
-
-To arrange one, message me on LinkedIn.
+> Keyline and its agency, NDSA, are fictional. The traffic and identity records are synthetic. All measurements come from this lab.
 
 ## In a minute
 
-- **A merged change reaches the cluster in 7 min 44 s with no manual step.** The release is built twice from empty caches and must come out identical, then signed and checked before Argo CD deploys it.
-- **Only releases the supply chain vouches for run.** Images are signed keyless, with an SBOM and SLSA provenance; Kyverno refuses anything else, by digest, on kind and on EKS, 10 of 10 cases.
-- **A bad release aborts itself.** A canary's analysis scaled it away after 261 of 10,184 sign-ins had failed, and a burn-rate alert paged.
-- **Workers killed mid-batch lose nothing.** 1,800 requests, 1,800 results, billed 1,800 times.
-- **An AWS environment exists only while someone needs it.** From nothing to serving in 1,493 s, back to nothing in 888 s with nothing left behind, at about $0.33 an hour. If nobody ends it, a guard does, under 8 minutes after the expiry in the first test.
-- **Egress is blocked by name.** In the last session, 806 DNS queries for 70 names, and the only five names blocked were the five expected ones.
-- **CI reaches AWS with no stored credential,** plans every change against tested policies, and can't escalate: three live attempts by CI's own job were denied.
-- **Governance went onto an existing organization, not a fresh one.** AWS Control Tower 4.0 was set up from the CLI with a reviewed runbook. Its OU registrations run through CI under the plan policy. CI can't change the landing zone or reset a registration, so a person repairs a failed one.
+| What I tested | What happened |
+| --- | --- |
+| Can the same software run on both clusters? | The image digests of all three services matched on the local cluster and EKS. On December 12, all three passed staging tests in **194 seconds** after provisioning. |
+| What happens when scaling exhausts the database? | An alert gave **88 seconds** of warning before 54 connection refusals. With a four-replica cap, the same load peaked at 50 connections with **zero refusals**. |
+| Can another account recover the data? | Using only the Backup account, I restored Aurora and DynamoDB and matched **120 of 120** requests to their results and ledger entries in **13 min 53 s**. |
+| How long does delivery take? | In one automated run, a merged change reached the local cluster in **7 min 44 s**, including two independent builds. |
 
-Every number has recorded evidence behind it, shown in a walkthrough.
+These are individual measurements. The [December 16 staging attempt](#status) stopped before qualification.
 
 ## The end-state architecture
 
+Development runs on **kind**, a local Kubernetes cluster. Staging uses **Amazon EKS** in the NonProd account. A release changes what should run. A separate Terraform pipeline determines when a cluster exists.
+
 ```mermaid
-flowchart LR
-  eng(["Engineer"]) -->|"merge request"| plat["keyline/platform<br/>GitLab CI: signed commits,<br/>plan policy, scans"]
-  plat -->|"signed, reproducible release<br/>with SBOM and provenance"| reg[("GitLab registry<br/>and Sigstore")]
-  plat -->|"pins the digest"| gitops["keyline/gitops<br/>verified branch"]
-  subgraph envs["Environments: Kyverno admits signed digests only"]
-    dev["dev on kind<br/>tests, a DAST scan:<br/>signed dev PASSED"] -->|"a person<br/>promotes"| staging["staging on EKS<br/>one session at a time:<br/>signed staging PASSED"]
-    staging -.->|"a person<br/>promotes"| prod["prod on EKS<br/>its own account"]:::designed
-    staging -.- data["AWS data layer<br/>and backups, M4"]:::planned
-    staging -.- lb["load balancer,<br/>Prometheus, Grafana, M5"]:::planned
-  end
-  gitops -->|"Argo CD syncs"| dev
-  users(["Public users and<br/>partner agencies"]) -.->|"sign-in; agencies federate<br/>through OIDC and SAML"| edge["CloudFront and WAF,<br/>the public edge, D9"]:::designed
-  edge -.-> prod
-  subgraph aws["Landing zone: one AWS Organization"]
-    org["6 accounts, SCPs,<br/>Identity Center tiers"] --- ct["AWS Control Tower<br/>4 OUs registered"]
-    cirole["CI roles through OIDC,<br/>capped by a boundary"]
-    dns["DNS Firewall:<br/>egress by name"]
-    guard["expiry guard"]
-  end
-  entra["Entra ID: staff sign-in<br/>and MFA, D8"]:::designed -.->|"SAML and SCIM"| org
-  plat -->|"plans and applies<br/>Terraform"| cirole
-  guard -->|"tears down what<br/>outlives its expiry"| staging
-  dns -->|"allowlist"| staging
-  subgraph ops["Operations"]
-    agent["AI ops agent, D25:<br/>proposes, people approve"]:::designed
-    slack["Slack: SLO and<br/>drift alerts"]
-    jira["Jira: the record of<br/>the agent's work"]:::designed
-  end
-  agent -.->|"merge requests,<br/>never merges"| plat
-  agent -.- slack
-  agent -.- jira
-  classDef designed stroke-dasharray: 6 4
-  classDef planned stroke-dasharray: 2 4,color:#666666
+flowchart TB
+  build["GitLab CI<br/>Reproducible signed image"] --> dev["GitOps pins the release<br/>Argo CD syncs to kind"]
+  dev --> tests["k6 and ZAP<br/>Signed dev result"]
+  history["Managed Prometheus<br/>28-day error budgets"] --> gate{"Promote?"}
+  tests --> gate
+  gate -->|Blocked| stop["Staging pin unchanged"]
+  gate -->|Approved| pin["Same digest in Git<br/>for staging"]
+  pin -->|Argo CD syncs| eks["Private EKS session<br/>Repeat k6 and ZAP"]
+  session["Terraform pipeline"] -->|Creates or removes| eks
 ```
 
-Solid boxes are built and proven, each with recorded evidence. Dashed boxes are designed and decided, but not built. Dotted ones are planned. Rounded boxes are people.
+Production has a separate AWS account and guardrails. The lab uses staging for release exercises. I have not run a production workload.
 
 ## The flow in 60 seconds
 
-1. **An engineer opens a merge request.** CI does three things:
-    - checks that every commit is signed by a listed key;
-    - plans each changed Terraform stack against tested policies;
-    - scans the code and the images.
-
-    *Proven*.
-2. **A merge releases each changed service.** It's built twice from empty caches and must come out identical. It's then signed keyless, with an SBOM and SLSA provenance. *Proven*.
-3. **The release's digest is pinned in `keyline/gitops`.** Argo CD deploys it to dev on kind. End-to-end tests and a ZAP scan run there, and produce a signed "dev PASSED". *Proven*.
-4. **A person promotes it to staging,** an EKS environment that exists only during a session. Kyverno admits only signed, digest-pinned images, and the same tests sign "staging PASSED". *Proven*.
-5. **Prod takes the same gate, in its own account.** *Designed:* the account and its guardrails exist, but no prod environment has run.
-6. **The landing zone surrounds all of it:**
-    - CI reaches AWS with short-lived OIDC credentials, capped by a permissions boundary;
-    - SCPs and AWS Control Tower govern the accounts;
-    - DNS Firewall allows egress by name only;
-    - a guard tears down any environment that outlives its expiry;
-    - staff sign in through Identity Center, in three tiers: Viewer, Operator, Break-glass. Its own directory serves today; Entra ID takes over as the identity source with D8.
-
-    *Proven*.
-7. **Next:**
-    - the AWS data layer (M4);
-    - the load balancer, with dashboards (M5);
-    - the public edge, CloudFront and WAF (D9), where the public and partner agencies reach the sign-in service;
-    - an AI ops agent that proposes changes as merge requests and asks people to approve them.
-
-    *Planned, or designed.*
+1. **Review the change.** GitLab checks commit signatures, scans code and tests Terraform plans against policy. Routine workstation builds preview service changes. Publishing signed service releases requires hybrid CI with hosted runners.
+2. **Verify the artifact.** Two clean builds must produce the same digest. The pipeline signs with cosign through Sigstore and publishes the image, software bill of materials and provenance. GitOps checks source and image evidence and pins the chart revision and digest together.
+3. **Test the deployment.** Argo CD reads the verified GitOps branch. Kyverno checks admission. After sync, the test job checks the deployed revision, runs k6 and ZAP, checks the release again and signs a passing result for each image.
+4. **Promote deliberately.** A person requests staging. GitOps rechecks the dev result and queries the token availability and latency budgets. A freeze requires a reviewed exception for that service and revision. Staging uses the same image digest that passed on kind.
+5. **End the session.** An expiry guard can start teardown if the operator leaves. In the December 11 exercise, teardown finished 24 min 18 s after expiry. The database, ledger, backups and service-level objective (SLO) history survive.
 
 ## Closer views
 
 ### The organization and access
 
+AWS Control Tower governs an existing organization. The management account sits alongside Security, Shared, Prod, NonProd and Backup. NonProd joined the registered organizational units on December 14. AWS Config delivered snapshots in both governed Regions.
+
 ```mermaid
 flowchart TB
-  entra["Entra ID:<br/>staff sign-in and MFA, D8"]:::designed -.->|"SAML and SCIM"| mgmt
-  gl["GitLab CI"] -->|"OIDC ID tokens,<br/>no stored keys"| mgmt
-  mgmt["Management account<br/>Organizations,<br/>Identity Center,<br/>Control Tower 4.0,<br/>CI roles and boundary"] --> root["Root<br/>SCPs: allowed Regions,<br/>baseline guardrails"]
-  root --> sec["Security OU<br/>keyline-security:<br/>the org trail, AWS Config,<br/>Control Tower's audit roles"]
-  root --> bak["Backup OU<br/>keyline-backup<br/>registered"]
-  root --> kl
-  subgraph kl["Keyline OU, registered with Control Tower"]
-    sh["Shared OU<br/>keyline-shared<br/>registered"]
-    pr["Prod OU<br/>keyline-prod<br/>registered"]
-    np["NonProd OU<br/>keyline-nonprod:<br/>staging sessions<br/>Control Tower: last"]
-  end
-  classDef designed stroke-dasharray: 6 4
+  person["Operator<br/>Entra ID and MFA"] --> id["Identity Center<br/>Member role"]
+  id -.->|AWS identity| api
+  ci["Protected CI jobs"] --> sts["AWS STS<br/>OIDC role"]
+  person --> warp["WARP<br/>Gateway checks"]
+  ci --> access["Access<br/>Service tokens"]
+  warp --> relay["Tunnel connector<br/>on AWS Fargate"]
+  access --> relay
+  relay -->|TLS| api["Private EKS API"]
+  sts -.->|AWS identity| api
+  api --> permissions["EKS access policy or<br/>Kubernetes RBAC by role"]
 ```
 
-Every account exists. Keyline, Shared, Prod, and Backup are registered with Control Tower, and NonProd comes last, after a measured session. Staff sign in through Identity Center. Its own directory serves today, and Entra ID takes over as the identity source with D8.
+The dotted lines show the AWS identity each caller presents to EKS. The Viewer and Operator roles use Kubernetes RBAC. The infrastructure apply role uses an EKS access policy. Cloudflare Gateway checks group membership, operating system and device certificate. Platform and GitOps each use a separate Access service token. In the access drill a Viewer could list both nodes and could not read Secrets. Disconnecting WARP made the API unreachable from the workstation. An anonymous request to the CI route returned HTTP 401.
+
+**Browser access.** Cloudflare Access protects the app and Grafana. The proxy authenticates to the Application Load Balancer with mutual TLS. A temporary CloudFront and AWS WAF demo served only the app. Grafana stayed behind Access.
+
+**Outbound traffic.** Each zone has its own AWS Network Firewall endpoint. Both zones share one NAT gateway to keep session costs down. Losing that gateway interrupts internet access from both zones. Regional S3 traffic uses a separate gateway endpoint.
 
 ### Monitoring
 
+Prometheus records service indicators in each cluster. Alertmanager sends burn-rate alerts to Slack. Staging sends only SLO series to Amazon Managed Service for Prometheus (AMP). On December 11, Grafana served all 39 dashboard requests through Access. With staging gone, GitOps could still query the same history.
+
 ```mermaid
-flowchart LR
-  apps["idp-web, idp-worker, vendor-sim<br/>on kind and EKS"] -->|"metrics"| prom["Prometheus per environment<br/>SLI recording,<br/>burn-rate rules"]
-  prom --> am["Alertmanager"] --> slack["Slack: alerts channel"]
-  prom -.->|"remote write, M5"| amp["Amazon Managed Prometheus<br/>SLO history<br/>across sessions, D6"]:::planned
-  amp -.-> graf["Grafana dashboards, M5"]:::planned
-  apps -.->|"OpenTelemetry"| otel["collector agent and gateway<br/>tail sampling, PII redaction"]:::designed
-  otel -.-> tl["Tempo traces, Loki logs"]:::designed
-  drift["nightly Terraform drift check"] --> slack
-  cfg["AWS Config through<br/>Control Tower, aggregated<br/>in keyline-security"] -.->|"compliance changes"| slack
-  falco["Falco on the agent's pod"]:::designed -.->|"runtime alerts"| slack
-  classDef designed stroke-dasharray: 6 4
-  classDef planned stroke-dasharray: 2 4,color:#666666
+flowchart TB
+  app["EKS services"] --> prom["Session Prometheus"]
+  app --> db[("Aurora PostgreSQL")]
+  app --> ledger[("DynamoDB ledger")]
+  prom -->|SLO series only| amp[("Managed Prometheus")]
+  db --> vault["AWS Backup<br/>Daily copies"]
+  ledger --> vault
+  amp --> graf["Grafana during staging"]
+  amp --> check["GitOps budget check"]
+  vault --> backup["Backup account<br/>14-day retention"]
 ```
 
-Prometheus runs in each environment, records the SLIs, and alerts Slack on burn rate; the nightly drift check reports there too. Grafana, and the SLO history that outlives a session, come with M5. The OpenTelemetry pipeline for traces and logs is designed.
+**An identity check** starts with a database transaction that saves the request and an outbox event together. A relay publishes to SNS, and SQS delivers the work. The worker checks a DynamoDB ledger before calling the simulated vendor. It commits the result before deleting the message.
 
-## The decisions
+**Recovery** took two attempts. The first stopped while the database API was starting. On the second, I restored both stores in the Backup account and matched every request to its result and ledger entry. The 833-second clock stops at data verification. Application cutover and regional failover remain untested.
 
-| # | Decision | Choice | State |
-|---|---|---|---|
-| D1 | Source and CI | GitLab.com, Free tier | Built |
-| D2 | Visibility | This public showcase; the implementation in private projects | Decided |
-| D3 | AWS layout | An existing AWS Organization, its management account as Keyline's | Built |
-| D4 | Budget | $200 a month with alerts, plus a $20 daily budget that catches a forgotten environment | Built |
-| D5 | Repository split | `platform` (code, infrastructure, docs) and `gitops` (desired state) | Built |
-| D6 | Metrics that outlive a session | Amazon Managed Prometheus | Planned (M5) |
-| D7 | Target profile | A zero-trust platform, with heavier layers only where a job target asks for them | Decided |
-| D8 | Staff identity | Entra ID into IAM Identity Center | Designed |
-| D9 | Staff access and public edge | Cloudflare Zero Trust for staff; CloudFront and AWS WAF for the app | Designed |
-| D10 | Domain | One domain with its DNS on Cloudflare | Designed |
-| D11 | Pipeline layout | One repository with a child pipeline per component, plus a GitOps repository | Built |
-| D12 | Artifactory | Skipped: one registry holds every deployable | Decided |
-| D13 | The app's data layer | Postgres with a transactional outbox; SNS to SQS with a dead-letter queue | Built on kind; AWS in M4 |
-| D14 | Disaster recovery | Backup and restore with a measured recovery time | Planned (M4) |
-| D15 | SLSA build level | Build L1, stated plainly rather than overclaimed | Built |
-| D16 | Registry and signing | GitLab's container registry; keyless signing bound to the pipeline's identity | Built |
-| D17 | Cost on every plan | Infracost in each Terraform plan job | Built |
-| D18 | Landing zone tooling | AWS Organizations and Terraform, applied by CI | Built |
-| D19 | First run-time tests | On kind for every release, signed "dev PASSED"; repeated on EKS, signed "staging PASSED" | Built |
-| D20 | Static analysis | Snyk and SonarQube Cloud | Built |
-| D21 | Network policy | Default-deny in the app namespaces | Decided |
-| D22 | New vulnerabilities after release | A nightly rescan of what's deployed, reporting only what's new | Decided |
-| D23 | Commit signatures | Every commit signed by a listed key, checked in CI | Built |
-| D24 | AWS Control Tower | Integrated into the existing organization, not a migration | Built (in progress) |
-| D25 | AI ops agent | Its own agent loop; the model chosen by an evaluation | Designed |
+## Failure drills
+
+Eight of thirteen planned scenarios have recorded outcomes. Each row describes a separate exercise.
+
+| Drill | Observation |
+| --- | --- |
+| V1 · Bad rollout | Argo Rollouts aborted a canary on kind after 261 of 10,184 sign-ins failed. |
+| V3 · Database saturation | Scaling increased the number of connection pools. Limiting replicas to four eliminated refusals under the replayed load. |
+| V4 · Admission | The policy suite passed 10 of 10 cases on each cluster, including rejection of unsigned service images. |
+| V7 · Configuration drift | The nightly Terraform check detected a manual change. |
+| V8 · Exhausted budget | The availability budget reached 408.399% spent. A refused promotion left Git unchanged. The approved retry recorded the same image digest tested in dev. |
+| V9 · CI permissions | AWS denied all three attempted privilege changes. CloudTrail recorded each denial. |
+| V12 · Recovery | I verified all 120 records from daily copies restored in a separate account in the same AWS Region. |
+| V13 · Worker interruption | Killing a worker caused 13 redeliveries. The batch produced 1,800 results and 1,800 simulated charges from 1,800 requests. |
+
+The worker memory test has a baseline only. The remaining drills cover an EKS upgrade under load, a regional rebuild, poison-message recovery and a point-in-time restore after a bad migration.
+
+## AI operations
+
+The agent runs on kind behind an outbound proxy. Falco reports runtime alerts to Slack. It takes requests in Slack, records work in Jira and asks for approval tied to the exact proposed action. A person owns the merge. The agent has no Kubernetes credentials.
+
+- **Dependency update.** The scheduled scan found no High or Critical vulnerabilities. I attached a synthetic advisory to a real dependency to exercise the workflow. After approval, the agent opened a GitLab merge request and linked it to the Jira issue.
+- **Runbook publication.** A person merged a change to scale the dev web service. After all four pods were ready, a separate approval let the agent publish the reviewed runbook to Confluence. The request took **26 min 35 s** including human decisions, CI and rollout.
+
+I also compared three models on the same 40 cases using simulated integrations. In one run each, Sonnet 5.5 and Opus 5.5 passed all 40 cases and Gemini 3.5 Flash-Lite passed 36. Sonnet used 31 fewer external calls than Opus. The two workflows above used live integrations.
 
 ## Status
 
-| Phase | Scope | Status |
-|---|---|---|
-| 0 Foundations | Cost guardrails, state backend, CI identity | ✅ Done 2026-10-29 |
-| 1 Walking skeleton | Services, supply chain, GitOps, policy, canary, and SLO alerts on kind | ✅ Done 2026-10-30. Six milestones: M1, M2, M3, M4, M5, M6 |
-| 2 Landing zone | Organization, SCPs, Identity Center, Terraform pipeline, drift detection | ✅ Done 2026-11-02, with 13 result documents from the CI identity to Identity Center |
-| 3 EKS environment | Ephemeral EKS, data services, edge; same GitOps repository | In progress. M1 to M3 are done, and the releases a session runs are tested on EKS as well, each with a signed result. Next: the AWS data layer (M4) and the load balancer path with dashboards (M5) |
-| 4 Operate and validate | 13 failure scenarios, each with evidence | Started. Evidence exists for V1 (on kind), V4, V7, V9, and V13 |
-| 5 Write-up | As-built diagram, results, demo | Under way: this page and the end-state diagram above |
-| Beyond the phases | AWS Control Tower on the existing organization (D24); an AI ops agent (D25) | Control Tower's landing zone was set up on 2026-12-04, with Security Roles on, and four OUs were registered on 2026-12-04 and 12-05. The AI ops agent is designed, not built |
+**December 12, 2026 · Successful data test.** All 120 requests reached the ledger. Provisioning took 1,509 seconds, qualification took 194 seconds and teardown took 658 seconds. I estimate the 46-minute session cost about $0.35 before the addition of zonal firewalls.
+
+**December 16, 2026 · Startup timed out.** Both private workers were ready and all three services were healthy. At the 20-minute startup limit, **12 of 15 Argo CD applications** were synced and healthy. Monitoring had an image pull failure and ingress admission hit a certificate error. The session stopped before qualification. Audit log export and teardown succeeded.
+
+Staging is down. The fixes passed local tests and have been merged. I still need a fresh EKS run to verify them and measure GuardDuty runtime coverage.
+
+## Walk through it with me
+
+The [GitLab group](https://gitlab.com/groups/keyline) lists the [platform](https://gitlab.com/keyline/platform) and [GitOps](https://gitlab.com/keyline/gitops) projects. Source code, pipelines and original run records are restricted to members.
+
+Message me on LinkedIn to arrange a walkthrough. It takes 30 to 45 minutes. We can trace a release from review to EKS, compare the two promotion decisions or inspect the restore timeline and the records used to verify it.
+
+## The decisions
+
+<details>
+<summary>Explore the 25 design decisions and their current scope</summary>
+
+| ID | Decision | What the lab uses |
+| --- | --- | --- |
+| D1 | Source and CI | GitLab with workstation runners for routine work and hosted capacity for signed service releases and staging |
+| D2 | Visibility | Public results and architecture, members-only implementation |
+| D3 | AWS layout | One existing organization with a management account and five members |
+| D4 | Cost controls | Monthly and daily alerts plus an independent staging expiry guard |
+| D5 | Repository boundaries | Separate platform, desired state and operations agent projects |
+| D6 | SLO history | AMP retains staging SLO series between sessions |
+| D7 | Network design | Two zones, one inspection endpoint per zone and a shared NAT gateway. End-to-end checks remain open |
+| D8 | Staff identity | Entra ID federation, Conditional Access MFA and scoped SCIM provisioning |
+| D9 | Access | WARP for operators, service tokens for CI and a separate app-only CloudFront and WAF demo |
+| D10 | DNS | One domain managed in Cloudflare |
+| D11 | Pipelines | Child pipelines for service builds and a separate GitOps verifier |
+| D12 | Artifact storage | Service releases in GitLab. Amazon ECR mirrors nine third-party staging images |
+| D13 | Application data | Aurora PostgreSQL, a transactional outbox, SNS, SQS and a DynamoDB ledger |
+| D14 | Recovery | Daily cross-account copies and a timed same-Region restore |
+| D15 | Provenance | SLSA Build L1 |
+| D16 | Signing | Keyless cosign signatures tied to the build identity |
+| D17 | Cost estimates | Infracost on persistent infrastructure plans. Session costs estimated separately |
+| D18 | Landing zone | AWS Organizations and Terraform, with reviewed plans applied through protected CI |
+| D19 | Runtime checks | Signed test results per image on kind and EKS |
+| D20 | Static analysis | Snyk and SonarQube Cloud |
+| D21 | Network policy | Default-deny application policies. Live staging enforcement still needs verification |
+| D22 | Vulnerability monitoring | Scheduled rescans of signed inventories for releases pinned on the verified GitOps branch |
+| D23 | Commit integrity | CI verifies commit signatures against an approved key list |
+| D24 | Governance | Control Tower and AWS Config. Three deliberate misconfigurations detected across Shared, Prod and Backup |
+| D25 | AI operations | Human-approved GitLab proposals and separately approved Confluence publication |
+
+</details>
 
 ## License
 
-Copyright (c) 2026 Walid-Ahmed-Dev. All rights reserved. See [LICENSE](LICENSE).
+All rights reserved. See [LICENSE](LICENSE).
