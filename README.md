@@ -84,6 +84,8 @@ The worker memory test has a baseline only. The remaining drills cover an EKS up
 
 ## AI operations
 
+**[Follow a Slack request through GitLab, Kubernetes and Confluence](docs/ai-operations.md)** · 13 screenshots from the dev lab
+
 The agent runs on kind behind an outbound proxy. Falco reports runtime alerts to Slack. It takes requests in Slack, records work in Jira and asks for approval tied to the exact proposed action. A person owns the merge. The agent has no Kubernetes credentials.
 
 - **Dependency update.** The scheduled scan found no High or Critical vulnerabilities. I attached a synthetic advisory to a real dependency to exercise the workflow. After approval, the agent opened a GitLab merge request and linked it to the Jira issue.
