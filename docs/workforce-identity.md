@@ -4,6 +4,8 @@
 
 [Keyline overview](../README.md#the-organization-and-access) · [Zero Trust access to Argo CD](zero-trust-access.md)
 
+[Compare the Argo CD, AWS console and private Kubernetes API paths](../diagrams/staging-identity.png?raw=true). The AWS console showed the cluster inventory. I used a separate Kubernetes session to check worker readiness.
+
 ## 1. Connect the identity provider
 
 In the Keyline lab, AWS IAM Identity Center trusts Microsoft Entra ID as its external identity provider. Entra authenticates users through SAML. SCIM keeps assigned users and groups in sync.

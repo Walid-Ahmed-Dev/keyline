@@ -4,13 +4,17 @@
 
 [Keyline overview](../README.md#the-organization-and-access) · [Workforce identity in AWS](workforce-identity.md)
 
+[![The Argo CD browser uses Cloudflare Access, a dedicated in-cluster tunnel and native Entra OIDC. The AWS portal grants a separate read-only role. kubectl reaches the private EKS API through WARP and a Fargate connector.](../diagrams/staging-identity.png)](../diagrams/staging-identity.png?raw=true)
+
+The first row follows this walkthrough. The other two show how I inspected the cluster through AWS and checked node readiness from the workstation. The role in Argo CD grants no AWS permissions.
+
 ## 1. Reach the staging dashboard
 
 I opened the staging hostname for Keyline, a fictional sign-in service. The EKS API stayed private throughout the exercise.
 
 [![Browser address bar showing the dedicated staging Argo CD hostname.](zero-trust-access/01-staging-address.png)](zero-trust-access/01-staging-address.png?raw=true)
 
-Cloudflare Access redirected my browser to Microsoft Entra ID. The policy required my assigned workforce identity and membership in the operator group. After Access admitted me, a dedicated Cloudflare Tunnel carried the request to the Argo CD server in the cluster.
+Cloudflare Access redirected my browser to Microsoft Entra ID. The policy required my assigned workforce identity and membership in the operator group. A dedicated Cloudflare Tunnel connector running in EKS checked the Access token and forwarded the request to the Argo CD service inside the cluster.
 
 [![Microsoft Entra sign-in prompt for the Cloudflare Access application, with the account hidden.](zero-trust-access/02-cloudflare-sign-in.png)](zero-trust-access/02-cloudflare-sign-in.png?raw=true)
 
@@ -40,5 +44,7 @@ The dashboard displays **Sync** and **Delete** controls. I checked the permissio
 | --- | ---: |
 | Allowed reads of 16 applications and three projects | 19 |
 | Denied operations including changes, log access, command execution and requests outside the assigned scope | 129 |
+
+I completed this sign-in on the workstation-deployed cluster. A [later protected pipeline](staging-session.md) tested the route and permissions on a fresh cluster.
 
 *December 18, 2026 · Keyline staging lab. These screenshots show selected steps from the exercise. Select any image for the full-size redacted PNG.*

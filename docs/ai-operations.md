@@ -70,6 +70,12 @@ The agent requested permission at 02:50:51, before the rollout finished. The pro
 
 [![The agent confirms publication, links and closure in the thread where the request began.](ai-operations/13-slack-reply.png)](ai-operations/13-slack-reply.png?raw=true)
 
+## Where approval was required
+
+[![A dependency proposal requires owner approval. The scaling exercise put the runbook and replica count in one GitOps merge request. A separate approval released the page to Confluence.](../diagrams/operations-approvals.png)](../diagrams/operations-approvals.png?raw=true)
+
+The first row shows a separate exercise with a synthetic vulnerability advisory. The last two rows follow this request. I held both approval roles, merged the two files together and checked the rollout. The agent checked the Git revision before asking to publish the reviewed draft.
+
 ## What the run showed
 
 - **Approval scope.** One operator made two decisions. This run did not exercise separation between two different people.
