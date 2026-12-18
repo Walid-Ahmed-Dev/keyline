@@ -41,6 +41,11 @@ These are individual measurements. The [December 16 staging attempt](#status) st
 
 ### The organization and access
 
+**Two ways into the same staging cluster** · December 18, 2026
+
+- [Zero Trust access to Argo CD](docs/zero-trust-access.md) · I signed in through Cloudflare Access and Microsoft Entra ID. The read-only dashboard showed all 16 applications Synced and Healthy.
+- [Workforce identity in AWS](docs/workforce-identity.md) · I chose `KL-ReadOnly` in the AWS access portal and inspected the active EKS cluster. A separate Kubernetes check confirmed both workers were Ready and the Viewer could not read Secrets.
+
 AWS Control Tower governs an existing organization. The management account sits alongside Security, Shared, Prod, NonProd and Backup. NonProd joined the registered organizational units on December 14. AWS Config delivered snapshots in both governed Regions.
 
 [![Operators use WARP and CI uses service tokens to reach the private EKS API through Fargate. Browsers reach the app and Grafana through Cloudflare Access and a load balancer.](diagrams/keyline-zero-trust.png)](diagrams/keyline-zero-trust.png?raw=true)
@@ -99,7 +104,7 @@ I also compared three models on the same 40 cases using simulated integrations. 
 
 **December 16, 2026 · Startup timed out.** Both private workers were ready and all three services were healthy. At the 20-minute startup limit, **12 of 15 Argo CD applications** were synced and healthy. Monitoring had an image pull failure and ingress admission hit a certificate error. The session stopped before qualification. Audit log export and teardown succeeded.
 
-Staging is down. The fixes passed local tests and have been merged. I still need a fresh EKS run to verify them and measure GuardDuty runtime coverage.
+**December 18, 2026 · Staging access verified.** I used a workstation deployment with in-place repairs for the [two access walkthroughs](#the-organization-and-access). All 16 applications were Synced and Healthy during the exercise. A clean pipeline run and GuardDuty runtime coverage remain separate checks.
 
 ## Walk through it with me
 
