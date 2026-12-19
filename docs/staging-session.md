@@ -34,4 +34,6 @@ Terraform sets account-level S3 Block Public Access in all six accounts and defa
 
 [![Account defaults apply across six accounts. Detective controls evaluate three selected organizational units. EventBridge forwards governance events to the security notifier.](../diagrams/security-controls.png)](../diagrams/security-controls.png?raw=true)
 
-**Still open.** The six probes exercised specific paths. The separate Network Access Analyzer job did not run. GuardDuty Runtime Monitoring still needs healthy coverage on both workers, and AWS Config usage and charges need final reconciliation. Staging is down.
+**Checked on December 19.** The six probes exercised specific paths. A second session ran Network Access Analyzer, which reported 18 internet paths from the two private subnets. Each crosses its own zone's firewall endpoint. GuardDuty Runtime Monitoring reported healthy coverage on both workers, confirmed twice. In between, it refused the agents' data for a few minutes, and the cause is unknown.
+
+**Still open.** AWS Config usage and charges need final reconciliation. Staging is down.

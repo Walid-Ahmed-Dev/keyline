@@ -847,6 +847,8 @@ Both workflows used live integrations. A separate comparison used simulated inte
 
 ## Status
 
+**December 19, 2026 · Network paths and GuardDuty checked.** Network Access Analyzer reported 18 internet paths from the two private subnets. Each crosses its own zone's firewall endpoint. GuardDuty Runtime Monitoring reported healthy coverage on both workers in one session, confirmed twice. In between, it refused the agents' data for a few minutes, and the cause is unknown. Teardown removed all 79 managed resources.
+
 **[December 18, 2026 · Protected deployment passed](docs/staging-session.md).** A fresh cluster reached 16 Synced and Healthy applications in 34 min 50 s. All six network probes passed. GitOps qualified three pinned releases in 3 min 26 s. Teardown archived both log streams and removed all 79 managed resources in 12 min 40 s. Staging is down.
 
 **December 18 · Earlier workstation deployment.** The [two browser walkthroughs](#the-organization-and-access) show interactive sign-ins on the first cluster after repairs. The later protected run verified the access policy and login challenge on a fresh cluster.
@@ -855,7 +857,7 @@ Both workflows used live integrations. A separate comparison used simulated inte
 
 **December 12, 2026 · Successful data test.** All 120 requests reached the ledger. Provisioning took 1,509 seconds, qualification took 194 seconds and teardown took 658 seconds. The estimated cost for the 46-minute session was $0.35 before the addition of zonal firewalls.
 
-**Open checks** include Network Access Analyzer, healthy GuardDuty Runtime Monitoring coverage on both workers and final cost reconciliation.
+**Final cost reconciliation** is the remaining open check.
 
 ## GitLab projects and walkthroughs
 
@@ -876,7 +878,7 @@ Technical walkthroughs take 30–45 minutes and cover a release from review to E
 | D4 | Cost controls | Monthly and daily alerts plus an independent staging expiry guard |
 | D5 | Repository boundaries | Separate platform, desired state and operations agent projects |
 | D6 | SLO history | AMP retains staging SLO series between sessions |
-| D7 | Network design | Two zones, one inspection endpoint per zone and one shared NAT gateway. Six probes passed. Network Access Analyzer remains open |
+| D7 | Network design | Two zones, one inspection endpoint per zone and one shared NAT gateway. Six probes passed, and every internet path that Network Access Analyzer reported crosses the firewall |
 | D8 | Staff identity | Entra ID federation, Conditional Access MFA and scoped SCIM provisioning |
 | D9 | Access | Entra ID and native OIDC for Argo CD. WARP for kubectl, service tokens for CI and an app-only CloudFront and WAF demo |
 | D10 | DNS | One domain managed in Cloudflare |
