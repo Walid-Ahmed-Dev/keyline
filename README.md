@@ -288,9 +288,10 @@ flowchart LR
 
 ### The organization and access
 
-**Two browser walkthroughs on the same EKS cluster** · December 18, 2026
+**Three browser walkthroughs on Amazon EKS** · December 18 and 19, 2026
 
 - [Zero Trust access to Argo CD](docs/zero-trust-access.md) · After sign-in through Cloudflare Access and Microsoft Entra ID, the read-only dashboard showed all 16 applications Synced and Healthy.
+- [Zero Trust access to Grafana](docs/zero-trust-grafana.md) · After the same sign-in, the read-only dashboard showed live Kubernetes metrics. This ran on a later cluster, on December 19.
 - [Workforce identity in AWS](docs/workforce-identity.md) · The AWS console showed the active EKS cluster under the `KL-ReadOnly` role. A separate Kubernetes check confirmed both workers were Ready and the Viewer lacked permission to read Secrets.
 
 [Compare the dashboard, AWS console and kubectl paths](diagrams/staging-identity.png?raw=true)
@@ -851,7 +852,7 @@ Both workflows used live integrations. A separate comparison used simulated inte
 
 **[December 18, 2026 · Protected deployment passed](docs/staging-session.md).** A fresh cluster reached 16 Synced and Healthy applications in 34 min 50 s. All six network probes passed. GitOps qualified three pinned releases in 3 min 26 s. Teardown archived both log streams and removed all 79 managed resources in 12 min 40 s. Staging is down.
 
-**December 18 · Earlier workstation deployment.** The [two browser walkthroughs](#the-organization-and-access) show interactive sign-ins on the first cluster after repairs. The later protected run verified the access policy and login challenge on a fresh cluster.
+**December 18 · Earlier workstation deployment.** The [Argo CD and AWS walkthroughs](#the-organization-and-access) show interactive sign-ins on the first cluster after repairs. The later protected run verified the access policy and login challenge on a fresh cluster.
 
 **December 16, 2026 · Startup timed out.** Both private workers were ready and all three services were healthy. At the 20-minute startup limit, **12 of 15 Argo CD applications** were synced and healthy. Monitoring had an image pull failure and ingress admission hit a certificate error. The session stopped before qualification. Audit log export and teardown succeeded.
 

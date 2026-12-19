@@ -16,7 +16,7 @@ A protected GitLab pipeline brought up a fresh cluster on its first launch. All 
 
 On December 16, startup timed out with 12 of 15 applications healthy. Monitoring failed to pull an image, and a load balancer admission webhook encountered a certificate error. The revised deployment put cert-manager in charge of webhook certificates and added three pinned images to the private Amazon ECR mirror, bringing the total to 12. Service releases stayed in the GitLab registry.
 
-On December 18, the Argo CD callback intermittently timed out on a cluster provisioned from the workstation. After DNS began preferring a resolver in the caller’s Availability Zone, interactive sign-in succeeded and the dashboard listed all 16 applications. The [two browser walkthroughs](../README.md#the-organization-and-access) show that cluster.
+On December 18, the Argo CD callback intermittently timed out on a cluster provisioned from the workstation. After DNS began preferring a resolver in the caller’s Availability Zone, interactive sign-in succeeded and the dashboard listed all 16 applications. The [Argo CD and AWS walkthroughs](../README.md#the-organization-and-access) show that cluster.
 
 The later protected run configured DNS before bootstrap and checked it again before opening external access. It verified both certificates, the Cloudflare Access challenge and the Viewer policy. An early permission check and one image pull recovered during startup without manual intervention. The fresh cluster had no interactive sign-in test.
 
