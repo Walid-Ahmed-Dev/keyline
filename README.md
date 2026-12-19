@@ -609,7 +609,18 @@ flowchart LR
 
 Prometheus records service indicators in each cluster. Alertmanager sends burn-rate alerts to Slack. Staging sends only SLO series to Amazon Managed Service for Prometheus (AMP). On December 11, Grafana served all 39 dashboard requests through Access. With staging gone, GitOps could still query the same history.
 
-[![Managed Prometheus keeps SLO history for Grafana and GitOps. AWS Backup copies Aurora and DynamoDB to the Backup account for 14 days.](diagrams/monitoring-and-backups.png)](diagrams/monitoring-and-backups.png?raw=true)
+```mermaid
+flowchart TB
+  app["EKS services"] --> prom["Session Prometheus"]
+  app --> db[("Aurora PostgreSQL")]
+  app --> ledger[("DynamoDB ledger")]
+  prom -->|SLO series only| amp[("Managed Prometheus")]
+  db --> vault["AWS Backup<br/>Daily copies"]
+  ledger --> vault
+  amp --> graf["Grafana during staging"]
+  amp --> check["GitOps budget check"]
+  vault --> backup["Backup account<br/>14-day retention"]
+```
 
 <details>
 <summary>Service metrics, SLO history and alert routing</summary>
