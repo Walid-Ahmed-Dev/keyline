@@ -1,26 +1,26 @@
 # Zero Trust access to Argo CD on Amazon EKS
 
-**I could inspect all 16 applications without permission to change them.** Cloudflare Access checked whether I could reach the staging dashboard. Argo CD then used a separate Microsoft Entra ID sign-in to decide what I could do there.
+**The Argo CD Viewer could inspect all 16 applications without permission to change them.** Cloudflare Access controlled entry to the staging dashboard. Argo CD used a separate Microsoft Entra ID sign-in to assign permissions within the application.
 
 [Keyline overview](../README.md#the-organization-and-access) · [Workforce identity in AWS](workforce-identity.md)
 
 [![The Argo CD browser uses Cloudflare Access, a dedicated in-cluster tunnel and native Entra OIDC. The AWS portal grants a separate read-only role. kubectl reaches the private EKS API through WARP and a Fargate connector.](../diagrams/staging-identity.png)](../diagrams/staging-identity.png?raw=true)
 
-The first row follows this walkthrough. The other two show how I inspected the cluster through AWS and checked node readiness from the workstation. The role in Argo CD grants no AWS permissions.
+The first row follows the browser session. The other rows show the AWS console and the private Kubernetes API paths. The Argo CD role grants no AWS permissions.
 
 ## 1. Reach the staging dashboard
 
-I opened the staging hostname for Keyline, a fictional sign-in service. The EKS API stayed private throughout the exercise.
+The browser connected to the staging hostname for Argo CD. The EKS API remained private throughout the session.
 
 [![Browser address bar showing the dedicated staging Argo CD hostname.](zero-trust-access/01-staging-address.png)](zero-trust-access/01-staging-address.png?raw=true)
 
-Cloudflare Access redirected my browser to Microsoft Entra ID. The policy required my assigned workforce identity and membership in the operator group. A dedicated Cloudflare Tunnel connector running in EKS checked the Access token and forwarded the request to the Argo CD service inside the cluster.
+Cloudflare Access redirected the browser to Microsoft Entra ID. The policy required an assigned workforce identity and membership in the operator group. A dedicated Cloudflare Tunnel connector in EKS checked the Access token and forwarded the request to Argo CD inside the cluster.
 
 [![Microsoft Entra sign-in prompt for the Cloudflare Access application, with the account hidden.](zero-trust-access/02-cloudflare-sign-in.png)](zero-trust-access/02-cloudflare-sign-in.png?raw=true)
 
 ## 2. Sign in to Argo CD
 
-I selected **Log in via Microsoft Entra ID**. Argo CD used its own OpenID Connect client to validate the ID token and map the assigned application role to its staging Viewer role.
+Selecting **Log in via Microsoft Entra ID** started a separate OpenID Connect flow. Argo CD validated the ID token with its own client and mapped the assigned application role to the staging Viewer role.
 
 [![Argo CD login screen with an arrow pointing to the Microsoft Entra ID button.](zero-trust-access/03-argo-cd-sign-in.png)](zero-trust-access/03-argo-cd-sign-in.png?raw=true)
 
@@ -38,13 +38,13 @@ On the second page, the root application, `staging`, tracks the `verified` branc
 
 ## What the Viewer could do
 
-The dashboard displays **Sync** and **Delete** controls. I checked the permissions behind those buttons. The live server recorded the application list under the staging Viewer role. A separate local test of the Argo CD policy passed all 148 checks.
+The dashboard displayed **Sync** and **Delete** controls. Server logs recorded the application list request under the staging Viewer role. In a separate local test, the Argo CD policy passed all 148 checks. The policy denied changes to applications.
 
 | Policy result | Checks |
 | --- | ---: |
 | Allowed reads of 16 applications and three projects | 19 |
 | Denied operations including changes, log access, command execution and requests outside the assigned scope | 129 |
 
-I completed this sign-in on the workstation-deployed cluster. A [later protected pipeline](staging-session.md) tested the route and permissions on a fresh cluster.
+This interactive sign-in took place on the cluster provisioned from the workstation. A [later protected pipeline](staging-session.md) tested the route and permissions on a fresh cluster.
 
-*December 18, 2026 · Keyline staging lab. These screenshots show selected steps from the exercise. Select any image for the full-size redacted PNG.*
+*December 18, 2026 · Keyline staging on Amazon EKS. These screenshots show selected steps from the exercise. Select any image for the full-size redacted PNG.*

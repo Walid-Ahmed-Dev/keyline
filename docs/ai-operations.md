@@ -1,16 +1,16 @@
 # Scaling a Kubernetes service from Slack
 
-**Three replicas became four.** I used an AI agent to prepare the GitOps change and a runbook for a dev service. I kept the merge and the decision to publish under human control. The agent had no Kubernetes credentials.
+**A Slack request scaled `idp-web` from three replicas to four.** The operations agent prepared the GitOps change and a runbook. An operator reviewed the change, merged it and verified the rollout before approving publication to Confluence. The agent had no Kubernetes credentials.
 
 | Elapsed time | Slack approvals | CI jobs passed | Pods ready |
 | --- | --- | --- | --- |
 | 26 min 35 s | 2 | 10 of 10 | 4 of 4 |
 
-Keyline is a fictional sign-in service. I ran this exercise in the dev lab on 14 December 2026 with a synthetic request and live integrations. Times below are UTC. Slack shows the preceding evening in US Central time.
+The December 14, 2026 exercise used a synthetic request and live integrations in development. Times below are UTC. Slack shows the preceding evening in US Central time.
 
 ## The request
 
-**02:29:08** · I asked for four replicas of `idp-web` and a runbook. The agent asked for approval tied to a specific proposal.
+**02:29:08** · The Slack request specified four replicas of `idp-web` and a runbook. The agent returned a proposal for approval.
 
 [![A requester asks for four idp-web replicas in dev and a runbook. The agent asks for tech lead and requester approval.](ai-operations/01-slack-request.png)](ai-operations/01-slack-request.png?raw=true)
 
@@ -24,11 +24,11 @@ The chart supplied three replicas by default. The diff shows `(none)` because de
 
 ## The first approval opened a review
 
-**02:32:23** · In this lab I held both the requester and platform tech lead roles. My first reply satisfied both roles for the proposal. The agent posted a link to the merge request about 20 seconds later.
+**02:32:23** · One operator held both the requester and platform tech lead roles. A single reply satisfied both approval requirements for the proposal. The agent posted the merge request link about 20 seconds later.
 
 [![The requester approves the proposal. The agent links the merge request for human review and says publication needs a separate approval.](ai-operations/04-slack-approval.png)](ai-operations/04-slack-approval.png?raw=true)
 
-**02:42:09** · I merged after four checks passed. One commit contained the replica override and the draft runbook. The service kept the same image.
+**02:42:09** · After four checks passed, the operator merged one commit containing the replica override and draft runbook. The service kept the same image.
 
 [![The GitLab merge request shows Merged, one commit, one pipeline and two changed files.](ai-operations/05-gitlab-merge.png)](ai-operations/05-gitlab-merge.png?raw=true)
 
@@ -38,7 +38,7 @@ The chart supplied three replicas by default. The diff shows `(none)` because de
 
 [![The pipeline shows five successful check jobs leading to the successful verified job in the promote stage.](ai-operations/06-gitlab-pipeline.png)](ai-operations/06-gitlab-pipeline.png?raw=true)
 
-**02:53:10** · The fourth pod became ready. At 02:53:35 Argo CD reported **Synced** and **Healthy** at the merged revision. The agent could check GitLab. I checked the cluster.
+**02:53:10** · The fourth pod became ready. At 02:53:35 Argo CD reported **Synced** and **Healthy** at the merged revision. The agent checked GitLab. The operator verified the rollout directly on the cluster.
 
 The terminal capture below is a follow-up from 17 December. It shows four available replicas and four ready pods with zero restarts. The command omits pod names.
 
@@ -46,11 +46,11 @@ The terminal capture below is a follow-up from 17 December. It shows four availa
 
 ## Publication required a second decision
 
-The agent requested permission at 02:50:51, before the rollout finished. The prompt told me to verify the deployment first.
+The agent requested publication approval at 02:50:51, before the rollout finished. The prompt instructed the operator to verify the deployment first.
 
 [![The agent asks the requester to confirm Argo CD sync, health and four ready replicas before approving the Confluence page.](ai-operations/08-slack-verification-prompt.png)](ai-operations/08-slack-verification-prompt.png?raw=true)
 
-**02:55:15** · I approved in a separate thread after checking the rollout. The first approval did not carry over to publication.
+**02:55:15** · After verifying the rollout, the operator approved publication in a separate thread. The proposal approval did not authorize publication.
 
 [![A second approval is followed by confirmation that the agent created and verified the page.](ai-operations/09-publication-approval.png)](ai-operations/09-publication-approval.png?raw=true)
 
@@ -74,7 +74,7 @@ The agent requested permission at 02:50:51, before the rollout finished. The pro
 
 [![A dependency proposal requires owner approval. The scaling exercise put the runbook and replica count in one GitOps merge request. A separate approval released the page to Confluence.](../diagrams/operations-approvals.png)](../diagrams/operations-approvals.png?raw=true)
 
-The first row shows a separate exercise with a synthetic vulnerability advisory. The last two rows follow this request. I held both approval roles, merged the two files together and checked the rollout. The agent checked the Git revision before asking to publish the reviewed draft.
+The first row shows a separate exercise with a synthetic vulnerability advisory. The last two rows trace the scaling request. The agent checked the Git revision before requesting permission to publish the reviewed draft.
 
 ## What the run showed
 
